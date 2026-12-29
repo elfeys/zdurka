@@ -80,7 +80,6 @@
   .note { margin-top: 9px; font-weight: 300; font-size: .95rem; color: var(--sub); }
 
   .hint { margin-top: 22px; display: flex; max-width: 620px; background: rgba(24, 23, 23, .92); border: 1px solid var(--red); }
-  .hint[hidden] { display: none; }
   .hint > b { display: grid; place-items: center; padding: 0 20px; background: var(--red); color: #fff; font-size: 1.7rem; font-weight: 700; }
   .hint div { padding: 10px 16px 11px; }
   .hint strong { display: block; font-size: 1.1rem; }
@@ -154,10 +153,10 @@
     </div>
     <p class="note">Или вставьте эту команду в консоль Garry's Mod (клавиша ~)</p>
 
-    <div class="hint" id="hint" role="status" hidden>
+    <div class="hint" id="hint" role="status">
       <b aria-hidden="true">!</b>
-      <div><strong>Игра не открылась?</strong>
-      <span>Откройте эту страницу в Chrome, Edge или Firefox и разрешите запустить Steam. Или скопируйте команду выше.</span></div>
+      <div><strong id="hint-title">Подключаю к серверу…</strong>
+      <span id="hint-text">Если браузер спросит, разрешите открыть Steam и отметьте «Всегда разрешать». Дальше будет подключать сразу.</span></div>
     </div>
   </main>
 
@@ -168,14 +167,32 @@
   const $ = id => document.getElementById(id);
 
   // ---------- подключение ----------
-  let timer;
-  // Когда браузер передаёт ссылку в Steam, страница теряет фокус. Если этого не случилось, показываем подсказку.
+  // Запускаем сразу при открытии страницы. Спросить разрешение браузер может, это его защита, обойти её нельзя.
+  let timer, opened = false;
+  function connect() {
+    location.href = $("go").href;
+    waitForSteam();
+  }
+  // Когда браузер передаёт ссылку в Steam, страница теряет фокус. Если этого не случилось, меняем подсказку.
   function waitForSteam() {
     clearTimeout(timer);
-    timer = setTimeout(() => { $("hint").hidden = false; }, 3000);
+    timer = setTimeout(() => {
+      $("hint-title").textContent = "Игра не открылась?";
+      $("hint-text").textContent = "Нажмите в любом месте страницы и разрешите открыть Steam. Или скопируйте команду выше.";
+    }, 5000);
   }
-  addEventListener("blur", () => clearTimeout(timer));
+  function autoConnect() {
+    if (document.visibilityState === "visible") return connect();
+    // вкладка открылась в фоне: браузер не даст ей запустить игру, ждём, пока на неё перейдут
+    document.addEventListener("visibilitychange", autoConnect, { once: true });
+  }
+  autoConnect();
+  addEventListener("pageshow", e => { if (e.persisted) { opened = false; autoConnect(); } });  // вернулись кнопкой «Назад»
+  addEventListener("blur", () => { opened = true; clearTimeout(timer); });
   $("go").addEventListener("click", waitForSteam);
+  // Не сработало само — первое нажатие в любом месте, кроме кнопок и ссылок, пробует ещё раз
+  document.addEventListener("click", e => { if (!opened && !e.target.closest("a, button, code")) { opened = true; connect(); } });
+
   $("copy").addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText($("cmd").textContent);
@@ -261,9 +278,6 @@
   addEventListener("resize", resize);
   resize();
   if (!still) requestAnimationFrame(function loop(ms) { draw(ms / 1000); requestAnimationFrame(loop); });
-
-  waitForSteam();
-  location.href = $("go").href;
 </script>
 </body>
 </html>
